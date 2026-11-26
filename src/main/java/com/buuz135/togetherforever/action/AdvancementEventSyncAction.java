@@ -48,8 +48,14 @@ public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent
         this.joinSyncQueue = new AdvancementJoinSyncQueue();
     }
 
+    public static boolean isBlacklisted(Advancement advancement) {
+        return advancement != null && TogetherForeverConfig.isAdvancementBlacklisted(advancement.getId().toString());
+    }
+
     public static void grantAllParentAchievements(EntityPlayerMP player, Advancement advancement) {
+        if (advancement == null) return;
         if (advancement.getParent() != null) grantAllParentAchievements(player, advancement.getParent());
+        if (isBlacklisted(advancement)) return;
         TogetherForever.LOGGER.debug("Advancement granting: " + advancement.getId().toString());
         for (String string : player.getAdvancements().getProgress(advancement).getRemaningCriteria()) {
             player.getAdvancements().grantCriterion(advancement, string);
@@ -61,7 +67,14 @@ public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent
         List<IPlayerInformation> playerInformations = new ArrayList<>();
         TogetherForever.LOGGER.debug("Starting to sync advancement " + object.getAdvancement().getId().toString());
         if (!TogetherForeverConfig.advancementSync) return playerInformations;
+        if (isBlacklisted(object.getAdvancement())) {
+            TogetherForever.LOGGER.debug("Skipping blacklisted advancement " + object.getAdvancement().getId().toString());
+            return playerInformations;
+        }
         for (IPlayerInformation information : togetherTeam.getPlayers()) {
+            if (object.getEntityPlayer() != null && object.getEntityPlayer().getUniqueID().equals(information.getUUID())) {
+                continue;
+            }
             EntityPlayerMP playerMP = information.getPlayer();
             if (playerMP == null) {
                 TogetherForever.LOGGER.debug(information.getName() + " is not online, adding it to the offline recovery!");

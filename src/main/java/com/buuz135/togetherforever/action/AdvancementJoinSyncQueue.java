@@ -74,6 +74,7 @@ public class AdvancementJoinSyncQueue {
             EntityPlayerMP source = TogetherForeverAPI.getInstance().getPlayer(sourceId);
             if (target == null || source == null || !advancements.hasNext()) return false;
             Advancement advancement = advancements.next();
+            if (AdvancementEventSyncAction.isBlacklisted(advancement)) return true;
             for (String crit : source.getAdvancements().getProgress(advancement).getCompletedCriteria()) {
                 target.getAdvancements().grantCriterion(advancement, crit);
             }

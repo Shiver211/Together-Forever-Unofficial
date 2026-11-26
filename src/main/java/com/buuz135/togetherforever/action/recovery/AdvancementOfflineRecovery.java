@@ -23,6 +23,7 @@ package com.buuz135.togetherforever.action.recovery;
 
 import com.buuz135.togetherforever.action.AdvancementEventSyncAction;
 import com.buuz135.togetherforever.api.IPlayerInformation;
+import com.buuz135.togetherforever.config.TogetherForeverConfig;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
@@ -43,9 +44,11 @@ public class AdvancementOfflineRecovery extends AbstractOfflineRecovery {
         for (Map.Entry<IPlayerInformation, NBTTagCompound> entry : new ArrayList<>(offlineRecoveries.entries())) {
             if (entry.getKey().getUUID().equals(playerInformation.getUUID())) {
                 ResourceLocation location = new ResourceLocation(entry.getValue().getString("AdvancementId"));
-                Advancement advancement = FMLCommonHandler.instance().getMinecraftServerInstance().getAdvancementManager().getAdvancement(location);
-                if (advancement != null) {
-                    AdvancementEventSyncAction.grantAllParentAchievements(playerInformation.getPlayer(), advancement);
+                if (!TogetherForeverConfig.isAdvancementBlacklisted(location.toString())) {
+                    Advancement advancement = FMLCommonHandler.instance().getMinecraftServerInstance().getAdvancementManager().getAdvancement(location);
+                    if (advancement != null) {
+                        AdvancementEventSyncAction.grantAllParentAchievements(playerInformation.getPlayer(), advancement);
+                    }
                 }
                 removeList.add(entry);
             }

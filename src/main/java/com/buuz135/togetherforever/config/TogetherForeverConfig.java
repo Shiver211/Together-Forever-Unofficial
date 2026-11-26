@@ -38,6 +38,35 @@ public class TogetherForeverConfig {
     @Config.RangeInt(min = 1)
     public static int advancementJoinSyncPerTick = 25;
 
+    @Config.Comment({
+            "Advancement IDs (exact match like 'botania:challenge/odin_ring', or prefix match ending with '*' like 'botania:challenge/*') that will never be synced between team members.",
+            "Defaults exclude Botania's 6 Dice of Fate relic advancements so each player in a team can roll their own full relic pool."
+    })
+    public static String[] advancementSyncBlacklist = new String[]{
+            "botania:challenge/infinite_fruit",
+            "botania:challenge/king_key",
+            "botania:challenge/flugel_eye",
+            "botania:challenge/thor_ring",
+            "botania:challenge/odin_ring",
+            "botania:challenge/loki_ring"
+    };
+
+    public static boolean isAdvancementBlacklisted(String advancementId) {
+        if (advancementId == null || advancementSyncBlacklist == null) return false;
+        for (String entry : advancementSyncBlacklist) {
+            if (entry == null) continue;
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) continue;
+            if (trimmed.endsWith("*")) {
+                String prefix = trimmed.substring(0, trimmed.length() - 1);
+                if (advancementId.startsWith(prefix)) return true;
+            } else if (advancementId.equals(trimmed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Config.Comment("If enabled, players in the same team will sync the gamestages")
     public static boolean gamestagesSync = true;
 
