@@ -28,6 +28,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 
 import javax.annotation.Nullable;
+import java.util.Objects;
 import java.util.UUID;
 
 @PlayerInformation(id = "default_player_information")
@@ -86,7 +87,15 @@ public class DefaultPlayerInformation implements IPlayerInformation {
 
     @Override
     public boolean equals(Object obj) {
-        if (obj instanceof IPlayerInformation) return this.uuid.equals(((IPlayerInformation) obj).getUUID());
+        if (this == obj) return true;
+        if (obj instanceof IPlayerInformation) {
+            return Objects.equals(this.uuid, ((IPlayerInformation) obj).getUUID());
+        }
         return false;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(this.uuid);
     }
 }

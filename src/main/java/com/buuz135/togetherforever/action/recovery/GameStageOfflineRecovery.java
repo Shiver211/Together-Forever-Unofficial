@@ -23,7 +23,9 @@ package com.buuz135.togetherforever.action.recovery;
 
 import com.buuz135.togetherforever.action.GameStagesEventSyncAction;
 import com.buuz135.togetherforever.api.IPlayerInformation;
+import com.buuz135.togetherforever.config.TogetherForeverConfig;
 import net.darkhax.gamestages.GameStageHelper;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 
 import java.util.ArrayList;
@@ -37,12 +39,15 @@ public class GameStageOfflineRecovery extends AbstractOfflineRecovery {
 
     @Override
     public void recoverMissingPlayer(IPlayerInformation playerInformation) {
+        if (!TogetherForeverConfig.gamestagesSync) return;
+        EntityPlayerMP playerMP = playerInformation.getPlayer();
+        if (playerMP == null || playerMP.getServer() == null) return;
         List<Map.Entry<IPlayerInformation, NBTTagCompound>> removeList = new ArrayList<>();
         for (Map.Entry<IPlayerInformation, NBTTagCompound> entry : new ArrayList<>(offlineRecoveries.entries())) {
             if (entry.getKey().getUUID().equals(playerInformation.getUUID())) {
                 String stage = entry.getValue().getString("Stage");
-                if (playerInformation.getPlayer() != null && !GameStageHelper.hasStage(playerInformation.getPlayer(), stage)) {
-                    GameStagesEventSyncAction.unlockPlayerStage(playerInformation.getPlayer(), stage);
+                if (!stage.isEmpty() && !GameStageHelper.hasStage(playerMP, stage)) {
+                    GameStagesEventSyncAction.unlockPlayerStage(playerMP, stage);
                 }
                 removeList.add(entry);
             }

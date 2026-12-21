@@ -49,6 +49,7 @@ public class FTBTogetherTeam implements ITogetherTeam {
     public Collection<IPlayerInformation> getPlayers() {
         List<IPlayerInformation> players = new ArrayList<>();
         for (ForgePlayer member : team.getMembers()) {
+            if (member.isFake()) continue;
             DefaultPlayerInformation information = new DefaultPlayerInformation();
             information.setUUID(member.getId());
             information.setName(member.getName());

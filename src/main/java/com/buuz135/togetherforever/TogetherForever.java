@@ -21,6 +21,8 @@
  */
 package com.buuz135.togetherforever;
 
+import com.buuz135.togetherforever.action.IServerStoppable;
+import com.buuz135.togetherforever.action.recovery.AbstractOfflineRecovery;
 import com.buuz135.togetherforever.api.*;
 import com.buuz135.togetherforever.api.annotation.PlayerInformation;
 import com.buuz135.togetherforever.api.annotation.SyncAction;
@@ -34,7 +36,9 @@ import com.buuz135.togetherforever.utils.AnnotationHelper;
 import com.feed_the_beast.ftblib.events.team.ForgeTeamPlayerJoinedEvent;
 import com.feed_the_beast.ftblib.lib.data.ForgePlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -45,6 +49,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -60,7 +65,7 @@ import java.util.List;
         modid = TogetherForever.MOD_ID,
         name = TogetherForever.MOD_NAME,
         version = TogetherForever.VERSION,
-        dependencies = "required:forge@[14.23.1.2560,);required-after:ftblib;required-after:ftbutilities;after:gamestages@[2.0.90,);after:reskillable@[1.9.1,);"
+        dependencies = "required:forge@[14.23.1.2560,);required-after:ftblib;required-after:ftbutilities;after:gamestages@[2.0.90,);after:gctstages;after:reskillable@[1.9.1,);"
 )
 public class TogetherForever {
 
@@ -86,12 +91,8 @@ public class TogetherForever {
     @Mod.EventHandler
     public void preinit(FMLPreInitializationEvent event) {
         LOGGER = event.getModLog();
-        try {
-            registerSyncActions(event.getAsmData());
-            registerPlayerInformations(event.getAsmData());
-        } catch (IllegalAccessException | InstantiationException e) {
-            e.printStackTrace();
-        }
+        registerPlayerInformations(event.getAsmData());
+        registerSyncActions(event.getAsmData());
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -118,30 +119,65 @@ public class TogetherForever {
         event.registerServerCommand(new TogetherForeverDebug());
     }
 
-    @SubscribeEvent
-    public void playerJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.player instanceof EntityPlayerMP && TogetherForeverAPI.getInstance().getPlayerTeam(event.player.getUniqueID()) != null) {
-            joinedPlayers.put(event.player.getName(), System.currentTimeMillis());
-            if (TogetherForeverConfig.syncDataSecondsDelay > 0)
-                event.player.sendMessage(new TextComponentString(TextFormatting.GOLD + "Syncing team data in " + TogetherForeverConfig.syncDataSecondsDelay + " seconds!"));
+    @Mod.EventHandler
+    public void serverStopping(FMLServerStoppingEvent event) {
+        joinedPlayers.clear();
+        for (ISyncAction<?, ? extends IOfflineSyncRecovery> action : TogetherRegistries.getSyncActions()) {
+            if (action instanceof IServerStoppable) {
+                ((IServerStoppable) action).onServerStopping();
+            }
         }
     }
 
     @SubscribeEvent
+    public void playerJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.player instanceof EntityPlayerMP)) return;
+        EntityPlayerMP playerMP = (EntityPlayerMP) event.player;
+        ITogetherTeam team = TogetherForeverAPI.getInstance().getPlayerTeam(playerMP.getUniqueID());
+        if (team == null || team.getPlayers().size() <= 1) return;
+        if (!hasPendingOfflineRecovery(playerMP)) return;
+        joinedPlayers.put(playerMP.getName(), System.currentTimeMillis());
+        if (TogetherForeverConfig.syncDataSecondsDelay > 0)
+            playerMP.sendMessage(new TextComponentTranslation("togetherforever.sync.delayed", TogetherForeverConfig.syncDataSecondsDelay)
+                    .setStyle(new Style().setColor(TextFormatting.GOLD)));
+    }
+
+    private boolean hasPendingOfflineRecovery(EntityPlayerMP playerMP) {
+        DataManager manager = TogetherForeverAPI.getInstance().getDataManager(playerMP.world);
+        if (manager == null) return false;
+        for (IOfflineSyncRecovery recovery : manager.getRecoveries()) {
+            if (recovery instanceof AbstractOfflineRecovery) {
+                if (((AbstractOfflineRecovery) recovery).hasRecoveryFor(playerMP.getUniqueID())) {
+                    return true;
+                }
+            } else {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || joinedPlayers.isEmpty()) return;
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (server == null) return;
         List<String> remove = new ArrayList<>();
         for (String name : joinedPlayers.keySet()) {
-            if (System.currentTimeMillis() - joinedPlayers.get(name) >= TogetherForeverConfig.syncDataSecondsDelay * 1000) {
+            if (System.currentTimeMillis() - joinedPlayers.get(name) >= TogetherForeverConfig.syncDataSecondsDelay * 1000L) {
                 remove.add(name);
-                EntityPlayerMP playerMP = FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayerByUsername(name);
+                EntityPlayerMP playerMP = server.getPlayerList().getPlayerByUsername(name);
                 if (playerMP != null) {
-                    playerMP.sendMessage(new TextComponentString(TextFormatting.GOLD + "Trying to sync team data now!"));
+                    playerMP.sendMessage(new TextComponentTranslation("togetherforever.sync.now")
+                            .setStyle(new Style().setColor(TextFormatting.GOLD)));
                     DefaultPlayerInformation information = DefaultPlayerInformation.createInformation(playerMP);
                     DataManager manager = TogetherForeverAPI.getInstance().getDataManager(playerMP.world);
-                    for (IOfflineSyncRecovery recovery : manager.getRecoveries()) {
-                        recovery.recoverMissingPlayer(information);
+                    if (manager != null) {
+                        for (IOfflineSyncRecovery recovery : manager.getRecoveries()) {
+                            recovery.recoverMissingPlayer(information);
+                        }
+                        manager.markDirty();
                     }
-                    manager.markDirty();
                 }
             }
         }
@@ -160,7 +196,7 @@ public class TogetherForever {
         EntityPlayerMP joinedMP = joined.getPlayer();
         if (joinedMP == null) return;
         ITogetherTeam team = TogetherForeverAPI.getInstance().getPlayerTeam(joined.getId());
-        if (team == null) return;
+        if (team == null || team.getPlayers().size() <= 1) return;
         DefaultPlayerInformation joinedInfo = DefaultPlayerInformation.createInformation(joinedMP);
         for (IPlayerInformation member : team.getPlayers()) {
             if (member.getUUID().equals(joined.getId())) continue;
@@ -171,16 +207,36 @@ public class TogetherForever {
         }
     }
 
-    private void registerSyncActions(ASMDataTable data) throws IllegalAccessException, InstantiationException {
-        for (Class<?> aClass : AnnotationHelper.getAnnotatedClasses(data, SyncAction.class)) {
-            if (ISyncAction.class.isAssignableFrom(aClass)) {
-                SyncAction syncAction = aClass.getAnnotation(SyncAction.class);
-                if (syncAction.dependencies().length == 0 || areDependenciesLoaded(syncAction.dependencies())) {
-                    Object object = aClass.newInstance();
-                    TogetherRegistries.registerSyncAction(syncAction.id(), (ISyncAction<?, ? extends IOfflineSyncRecovery>) object);
+    private void registerSyncActions(ASMDataTable data) {
+        for (ASMDataTable.ASMData asmData : data.getAll(SyncAction.class.getCanonicalName())) {
+            if (!areAsmDependenciesLoaded(asmData)) continue;
+            try {
+                Class<?> aClass = Class.forName(asmData.getClassName());
+                if (ISyncAction.class.isAssignableFrom(aClass)) {
+                    SyncAction syncAction = aClass.getAnnotation(SyncAction.class);
+                    if (syncAction != null && (syncAction.dependencies().length == 0 || areDependenciesLoaded(syncAction.dependencies()))) {
+                        Object object = aClass.newInstance();
+                        TogetherRegistries.registerSyncAction(syncAction.id(), (ISyncAction<?, ? extends IOfflineSyncRecovery>) object);
+                    }
                 }
+            } catch (Throwable t) {
+                LOGGER.error("Failed to load or register SyncAction class " + asmData.getClassName(), t);
             }
         }
+    }
+
+    private boolean areAsmDependenciesLoaded(ASMDataTable.ASMData asmData) {
+        Object depsObj = asmData.getAnnotationInfo().get("dependencies");
+        if (depsObj instanceof List<?>) {
+            for (Object dep : (List<?>) depsObj) {
+                if (dep instanceof String && !Loader.isModLoaded((String) dep)) {
+                    return false;
+                }
+            }
+        } else if (depsObj instanceof String[]) {
+            return areDependenciesLoaded((String[]) depsObj);
+        }
+        return true;
     }
 
     private void registerPlayerInformations(ASMDataTable data) {

@@ -27,6 +27,7 @@ import com.feed_the_beast.ftblib.lib.data.ForgePlayer;
 import com.feed_the_beast.ftblib.lib.data.Universe;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -66,7 +67,9 @@ public class TogetherForeverAPI {
         if (!Universe.loaded()) return null;
         ForgePlayer player = Universe.get().getPlayer(playerUUID);
         if (player == null || !player.hasTeam()) return null;
-        return new FTBTogetherTeam(player.team);
+        FTBTogetherTeam team = new FTBTogetherTeam(player.team);
+        if (team.getPlayers().size() <= 1) return null;
+        return team;
     }
 
     /**
@@ -120,7 +123,8 @@ public class TogetherForeverAPI {
      */
     @Nullable
     public EntityPlayerMP getPlayer(String string) {
-        return FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayerByUsername(string);
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        return server == null ? null : server.getPlayerList().getPlayerByUsername(string);
     }
 
     /**
@@ -131,7 +135,8 @@ public class TogetherForeverAPI {
      */
     @Nullable
     public EntityPlayerMP getPlayer(UUID uuid) {
-        return FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayerByUUID(uuid);
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        return server == null ? null : server.getPlayerList().getPlayerByUUID(uuid);
     }
 
     /**

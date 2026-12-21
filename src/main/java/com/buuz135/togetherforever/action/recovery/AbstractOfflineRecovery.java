@@ -28,7 +28,11 @@ import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ListMultimap;
 import net.minecraft.nbt.NBTTagCompound;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public abstract class AbstractOfflineRecovery implements IOfflineSyncRecovery {
     protected ListMultimap<IPlayerInformation, NBTTagCompound> offlineRecoveries;
@@ -46,23 +50,51 @@ public abstract class AbstractOfflineRecovery implements IOfflineSyncRecovery {
 
     @Override
     public void storeMissingPlayer(IPlayerInformation playerInformation, NBTTagCompound store) {
-        offlineRecoveries.put(playerInformation, store);
+        if (playerInformation == null || playerInformation.getUUID() == null || store == null) return;
+        UUID targetUuid = playerInformation.getUUID();
+        for (Map.Entry<IPlayerInformation, NBTTagCompound> entry : offlineRecoveries.entries()) {
+            if (targetUuid.equals(entry.getKey().getUUID()) && store.equals(entry.getValue())) {
+                return;
+            }
+        }
+        offlineRecoveries.put(playerInformation, store.copy());
+    }
+
+    public boolean hasRecoveryFor(UUID uuid) {
+        if (uuid == null) return false;
+        for (IPlayerInformation info : offlineRecoveries.keySet()) {
+            if (uuid.equals(info.getUUID())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
     public NBTTagCompound writeToNBT() {
         NBTTagCompound tagCompound = new NBTTagCompound();
-        for (IPlayerInformation playerInformation : offlineRecoveries.keySet()) {
-            String uuid = playerInformation.getUUID().toString();
+        Map<UUID, IPlayerInformation> representativeByUuid = new LinkedHashMap<>();
+        Map<UUID, List<NBTTagCompound>> entriesByUuid = new LinkedHashMap<>();
+        for (Map.Entry<IPlayerInformation, NBTTagCompound> entry : offlineRecoveries.entries()) {
+            IPlayerInformation info = entry.getKey();
+            if (info == null || info.getUUID() == null || entry.getValue() == null) continue;
+            UUID uuid = info.getUUID();
+            representativeByUuid.putIfAbsent(uuid, info);
+            entriesByUuid.computeIfAbsent(uuid, ignored -> new ArrayList<>()).add(entry.getValue());
+        }
+        for (Map.Entry<UUID, List<NBTTagCompound>> grouped : entriesByUuid.entrySet()) {
+            IPlayerInformation playerInformation = representativeByUuid.get(grouped.getKey());
+            String playerId = TogetherRegistries.getPlayerInformationID(playerInformation.getClass());
+            if (playerId == null) continue;
             NBTTagCompound recovery = new NBTTagCompound();
             recovery.setTag("ID", playerInformation.getNBTTag());
-            recovery.setString("PlayerID", TogetherRegistries.getPlayerInformationID(playerInformation.getClass()));
+            recovery.setString("PlayerID", playerId);
             int id = 0;
-            for (NBTTagCompound compound : offlineRecoveries.get(playerInformation)) {
+            for (NBTTagCompound compound : grouped.getValue()) {
                 recovery.setTag(Integer.toString(id), compound);
                 ++id;
             }
-            tagCompound.setTag(uuid, recovery);
+            tagCompound.setTag(grouped.getKey().toString(), recovery);
         }
         return tagCompound;
     }

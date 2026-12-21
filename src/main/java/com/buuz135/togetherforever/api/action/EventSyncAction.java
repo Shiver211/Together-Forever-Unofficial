@@ -25,6 +25,7 @@ import com.buuz135.togetherforever.api.*;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import java.util.List;
@@ -49,7 +50,9 @@ public abstract class EventSyncAction<T extends PlayerEvent, S extends IOfflineS
     public EventSyncAction(Class<T> eventClass, Class<S> offlineRecovery) {
         this.recovery = offlineRecovery;
         this.eventClass = eventClass;
-        MinecraftForge.EVENT_BUS.register(this);
+        if (eventClass != null) {
+            MinecraftForge.EVENT_BUS.register(this);
+        }
     }
 
     /**
@@ -58,23 +61,26 @@ public abstract class EventSyncAction<T extends PlayerEvent, S extends IOfflineS
      *
      * @param event The event with same class as T
      */
-    @SubscribeEvent(receiveCanceled = true)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onEvent(T event) {
-        if (!event.getClass().equals(eventClass)) return;
+        if (eventClass == null || !event.getClass().equals(eventClass)) return;
+        if (event.getEntityPlayer() == null || event.getEntityPlayer().world.isRemote) return;
         TogetherForeverAPI.LOGGER.debug("Triggering event class: " + event.getClass().toString());
         if (TogetherForeverAPI.getInstance().getWorld() == null) return;
         TogetherForeverAPI.LOGGER.debug("World is not null");
         ITogetherTeam team = TogetherForeverAPI.getInstance().getPlayerTeam(event.getEntityPlayer().getUniqueID());
-        if (team != null) {
+        if (team != null && team.getPlayers().size() > 1) {
             TogetherForeverAPI.LOGGER.debug("Found team: " + team.getTeamName() + ". Contains this players:");
             team.getPlayers().forEach(iPlayerInformation -> TogetherForeverAPI.LOGGER.debug(iPlayerInformation.getUUID().toString() + ':' + iPlayerInformation.getName()));
             TogetherForeverAPI.LOGGER.debug("Starting to trigger sync");
             List<IPlayerInformation> playerLeft = triggerSync(event, team);
             TogetherForeverAPI.LOGGER.debug("Sync triggered with " + playerLeft.size() + " players not being synced:");
-            NBTTagCompound compound = transformEventToNBT(event);
-            for (IPlayerInformation information : playerLeft) {
-                TogetherForeverAPI.LOGGER.debug(information.getUUID().toString() + ':' + information.getName());
-                TogetherForeverAPI.getInstance().addPlayerToOfflineRecovery(recovery, information, compound);
+            if (!playerLeft.isEmpty()) {
+                NBTTagCompound compound = transformEventToNBT(event);
+                for (IPlayerInformation information : playerLeft) {
+                    TogetherForeverAPI.LOGGER.debug(information.getUUID().toString() + ':' + information.getName());
+                    TogetherForeverAPI.getInstance().addPlayerToOfflineRecovery(recovery, information, compound);
+                }
             }
         }
     }

@@ -4,7 +4,8 @@ import com.buuz135.togetherforever.api.TogetherForeverAPI;
 import com.buuz135.togetherforever.config.TogetherForeverConfig;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 
 import java.util.ArrayDeque;
@@ -22,7 +23,8 @@ public class AdvancementJoinSyncQueue {
     public void enqueue(EntityPlayerMP target, EntityPlayerMP source, Iterable<Advancement> advancements) {
         UUID targetId = target.getUniqueID();
         if (activeTargets.add(targetId)) {
-            target.sendMessage(new TextComponentString(TextFormatting.GOLD + "Advancement sync started."));
+            target.sendMessage(new TextComponentTranslation("togetherforever.sync.advancement.started")
+                    .setStyle(new Style().setColor(TextFormatting.GOLD)));
         }
         tasks.add(new Task(targetId, source.getUniqueID(), advancements.iterator()));
     }
@@ -42,6 +44,11 @@ public class AdvancementJoinSyncQueue {
         }
     }
 
+    public void clear() {
+        tasks.clear();
+        activeTargets.clear();
+    }
+
     private boolean hasPendingTask(UUID targetId) {
         for (Task task : tasks) {
             if (task.targetId.equals(targetId)) return true;
@@ -53,7 +60,8 @@ public class AdvancementJoinSyncQueue {
         activeTargets.remove(targetId);
         EntityPlayerMP target = TogetherForeverAPI.getInstance().getPlayer(targetId);
         if (target != null) {
-            target.sendMessage(new TextComponentString(TextFormatting.GREEN + "Advancement sync finished."));
+            target.sendMessage(new TextComponentTranslation("togetherforever.sync.advancement.finished")
+                    .setStyle(new Style().setColor(TextFormatting.GREEN)));
         }
     }
 
@@ -75,9 +83,11 @@ public class AdvancementJoinSyncQueue {
             if (target == null || source == null || !advancements.hasNext()) return false;
             Advancement advancement = advancements.next();
             if (AdvancementEventSyncAction.isBlacklisted(advancement)) return true;
-            for (String crit : source.getAdvancements().getProgress(advancement).getCompletedCriteria()) {
-                target.getAdvancements().grantCriterion(advancement, crit);
-            }
+            AdvancementEventSyncAction.runSuppressed(() -> {
+                for (String crit : source.getAdvancements().getProgress(advancement).getCompletedCriteria()) {
+                    target.getAdvancements().grantCriterion(advancement, crit);
+                }
+            });
             return true;
         }
     }

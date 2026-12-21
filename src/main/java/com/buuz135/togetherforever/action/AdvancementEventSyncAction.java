@@ -39,7 +39,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @SyncAction(id = "advancement_event_sync")
-public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent, AdvancementOfflineRecovery> {
+public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent, AdvancementOfflineRecovery> implements IServerStoppable {
+
+    private static final ThreadLocal<Integer> SYNC_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final AdvancementJoinSyncQueue joinSyncQueue;
 
@@ -48,25 +50,45 @@ public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent
         this.joinSyncQueue = new AdvancementJoinSyncQueue();
     }
 
+    public static boolean isSyncing() {
+        return SYNC_DEPTH.get() > 0;
+    }
+
+    public static void runSuppressed(Runnable action) {
+        int depth = SYNC_DEPTH.get();
+        SYNC_DEPTH.set(depth + 1);
+        try {
+            action.run();
+        } finally {
+            if (depth == 0) {
+                SYNC_DEPTH.remove();
+            } else {
+                SYNC_DEPTH.set(depth);
+            }
+        }
+    }
+
     public static boolean isBlacklisted(Advancement advancement) {
         return advancement != null && TogetherForeverConfig.isAdvancementBlacklisted(advancement.getId().toString());
     }
 
     public static void grantAllParentAchievements(EntityPlayerMP player, Advancement advancement) {
-        if (advancement == null) return;
-        if (advancement.getParent() != null) grantAllParentAchievements(player, advancement.getParent());
-        if (isBlacklisted(advancement)) return;
-        TogetherForever.LOGGER.debug("Advancement granting: " + advancement.getId().toString());
-        for (String string : player.getAdvancements().getProgress(advancement).getRemaningCriteria()) {
-            player.getAdvancements().grantCriterion(advancement, string);
-        }
+        if (player == null || advancement == null) return;
+        runSuppressed(() -> {
+            if (advancement.getParent() != null) grantAllParentAchievements(player, advancement.getParent());
+            if (isBlacklisted(advancement)) return;
+            TogetherForever.LOGGER.debug("Advancement granting: " + advancement.getId().toString());
+            for (String string : player.getAdvancements().getProgress(advancement).getRemaningCriteria()) {
+                player.getAdvancements().grantCriterion(advancement, string);
+            }
+        });
     }
 
     @Override
     public List<IPlayerInformation> triggerSync(AdvancementEvent object, ITogetherTeam togetherTeam) {
         List<IPlayerInformation> playerInformations = new ArrayList<>();
+        if (isSyncing() || !TogetherForeverConfig.advancementSync) return playerInformations;
         TogetherForever.LOGGER.debug("Starting to sync advancement " + object.getAdvancement().getId().toString());
-        if (!TogetherForeverConfig.advancementSync) return playerInformations;
         if (isBlacklisted(object.getAdvancement())) {
             TogetherForever.LOGGER.debug("Skipping blacklisted advancement " + object.getAdvancement().getId().toString());
             return playerInformations;
@@ -99,6 +121,11 @@ public class AdvancementEventSyncAction extends EventSyncAction<AdvancementEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         joinSyncQueue.tick();
+    }
+
+    @Override
+    public void onServerStopping() {
+        joinSyncQueue.clear();
     }
 
     @Override

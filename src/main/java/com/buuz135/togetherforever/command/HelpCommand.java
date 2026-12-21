@@ -25,7 +25,10 @@ import com.buuz135.togetherforever.api.command.SubCommandAction;
 import com.buuz135.togetherforever.api.command.TogetherForeverCommand;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 
 public class HelpCommand extends SubCommandAction {
@@ -37,10 +40,17 @@ public class HelpCommand extends SubCommandAction {
     @Override
     public boolean execute(MinecraftServer server, ICommandSender sender, String[] args) {
         if (TogetherForeverCommand.command != null) {
-            sender.sendMessage(new TextComponentString(TextFormatting.GOLD + "Together Forever Commands: "));
+            sender.sendMessage(new TextComponentTranslation("togetherforever.command.help.header")
+                    .setStyle(new Style().setColor(TextFormatting.GOLD)));
             for (SubCommandAction action : TogetherForeverCommand.command.getSubCommandActions()) {
-                if (!action.getSubCommandName().equals(this.getSubCommandName()))
-                    sender.sendMessage(new TextComponentString(TextFormatting.BLUE + " /tofe " + action.getSubCommandName() + ' ' + getUsage() + TextFormatting.GRAY + "- " + TextFormatting.AQUA + action.getInfo()));
+                if (!action.getSubCommandName().equals(this.getSubCommandName())) {
+                    String usage = action.getUsage();
+                    String cmd = " /tofe " + action.getSubCommandName() + (usage.isEmpty() ? "" : " " + usage) + " ";
+                    ITextComponent line = new TextComponentString(cmd).setStyle(new Style().setColor(TextFormatting.BLUE));
+                    line.appendSibling(new TextComponentString("- ").setStyle(new Style().setColor(TextFormatting.GRAY)));
+                    line.appendSibling(new TextComponentTranslation(action.getInfo()).setStyle(new Style().setColor(TextFormatting.AQUA)));
+                    sender.sendMessage(line);
+                }
             }
         }
         return true;

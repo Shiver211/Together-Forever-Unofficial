@@ -25,7 +25,8 @@ import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 
 import javax.annotation.Nonnull;
@@ -74,14 +75,22 @@ public class TogetherForeverCommand extends CommandBase {
             for (SubCommandAction action : subCommandActions) {
                 if (action.getSubCommandName().equalsIgnoreCase(args[0])) {
                     if (!action.execute(server, sender, args)) {
-                        sender.sendMessage(new TextComponentString(TextFormatting.RED + "Usage: /tofe " + action.getSubCommandName() + ' ' + action.getUsage() + " - " + action.getInfo()));
-                        sender.sendMessage(new TextComponentString(TextFormatting.RED + "Use '/tofe help' for more information!"));
+                        String usage = action.getUsage();
+                        String cmd = "/tofe " + action.getSubCommandName() + (usage.isEmpty() ? "" : " " + usage);
+                        sender.sendMessage(new TextComponentTranslation("togetherforever.command.usage.subcommand", cmd, new TextComponentTranslation(action.getInfo()))
+                                .setStyle(new Style().setColor(TextFormatting.RED)));
+                        sender.sendMessage(new TextComponentTranslation("togetherforever.command.usage.help")
+                                .setStyle(new Style().setColor(TextFormatting.RED)));
                     }
                     return;
                 }
             }
         }
-        sender.sendMessage(new TextComponentString(TextFormatting.RED + getUsage(sender)));
+        String subCommands = subCommandActions.stream()
+                .map(SubCommandAction::getSubCommandName)
+                .collect(Collectors.joining("|"));
+        sender.sendMessage(new TextComponentTranslation("togetherforever.command.usage", subCommands)
+                .setStyle(new Style().setColor(TextFormatting.RED)));
     }
 
     @Nonnull

@@ -1,0 +1,11 @@
+togetherforever.sync.delayed=将在 %s 秒后同步队伍数据！
+togetherforever.sync.now=正在尝试同步队伍数据！
+togetherforever.sync.advancement.started=进度同步已开始。
+togetherforever.sync.advancement.finished=进度同步已完成。
+
+togetherforever.command.usage=用法：/tofe <%s>
+togetherforever.command.usage.subcommand=用法：%s - %s
+togetherforever.command.usage.help=使用 '/tofe help' 查看更多信息！
+togetherforever.command.help.header=Together Forever 命令列表：
+togetherforever.command.forcesync.info=强制从队伍中的其他在线玩家同步数据
+togetherforever.command.forcesync.syncing=正在尝试从 %s 同步数据，请耐心等待！

@@ -25,7 +25,9 @@ import com.buuz135.togetherforever.action.AdvancementEventSyncAction;
 import com.buuz135.togetherforever.api.IPlayerInformation;
 import com.buuz135.togetherforever.config.TogetherForeverConfig;
 import net.minecraft.advancements.Advancement;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
@@ -40,14 +42,18 @@ public class AdvancementOfflineRecovery extends AbstractOfflineRecovery {
 
     @Override
     public void recoverMissingPlayer(IPlayerInformation playerInformation) {
+        if (!TogetherForeverConfig.advancementSync) return;
+        EntityPlayerMP playerMP = playerInformation.getPlayer();
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (playerMP == null || server == null) return;
         List<Map.Entry<IPlayerInformation, NBTTagCompound>> removeList = new ArrayList<>();
         for (Map.Entry<IPlayerInformation, NBTTagCompound> entry : new ArrayList<>(offlineRecoveries.entries())) {
             if (entry.getKey().getUUID().equals(playerInformation.getUUID())) {
                 ResourceLocation location = new ResourceLocation(entry.getValue().getString("AdvancementId"));
                 if (!TogetherForeverConfig.isAdvancementBlacklisted(location.toString())) {
-                    Advancement advancement = FMLCommonHandler.instance().getMinecraftServerInstance().getAdvancementManager().getAdvancement(location);
+                    Advancement advancement = server.getAdvancementManager().getAdvancement(location);
                     if (advancement != null) {
-                        AdvancementEventSyncAction.grantAllParentAchievements(playerInformation.getPlayer(), advancement);
+                        AdvancementEventSyncAction.grantAllParentAchievements(playerMP, advancement);
                     }
                 }
                 removeList.add(entry);

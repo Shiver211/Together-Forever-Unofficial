@@ -48,8 +48,10 @@ public class DataManager extends WorldSavedData {
 
     @Override
     public void readFromNBT(@Nonnull NBTTagCompound nbt) {
+        recoveries.clear();
         //OFFLINE RECOVERY READING
-        NBTTagCompound offlineRecovery = nbt.getCompoundTag(RECOVERY);
+        NBTTagCompound root = nbt.hasKey(NAME) ? nbt.getCompoundTag(NAME) : nbt;
+        NBTTagCompound offlineRecovery = root.getCompoundTag(RECOVERY);
         for (String key : offlineRecovery.getKeySet()) {
             ISyncAction<?, ? extends IOfflineSyncRecovery> action = TogetherRegistries.getSyncActionFromID(key);
             if (action != null) {
@@ -71,7 +73,10 @@ public class DataManager extends WorldSavedData {
         //OFFLINE RECOVERY SAVING
         NBTTagCompound offlineRecovery = new NBTTagCompound();
         for (IOfflineSyncRecovery recovery : recoveries) {
-            offlineRecovery.setTag(TogetherRegistries.getSyncActionIdFromOfflineRecovery(recovery), recovery.writeToNBT());
+            String actionId = TogetherRegistries.getSyncActionIdFromOfflineRecovery(recovery);
+            if (actionId != null) {
+                offlineRecovery.setTag(actionId, recovery.writeToNBT());
+            }
         }
         custom.setTag(RECOVERY, offlineRecovery);
 

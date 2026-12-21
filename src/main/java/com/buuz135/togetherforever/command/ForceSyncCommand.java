@@ -30,7 +30,7 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.command.PlayerNotFoundException;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 
@@ -45,11 +45,12 @@ public class ForceSyncCommand extends SubCommandAction {
         try {
             EntityPlayerMP senderPlayer = CommandBase.getCommandSenderAsPlayer(sender);
             ITogetherTeam togetherTeam = TogetherForeverAPI.getInstance().getPlayerTeam(senderPlayer.getUniqueID());
-            if (togetherTeam != null) {
+            if (togetherTeam != null && togetherTeam.getPlayers().size() > 1) {
                 for (IPlayerInformation playerInformation : togetherTeam.getPlayers()) {
                     EntityPlayerMP playerMP = playerInformation.getPlayer();
                     if (playerMP != null && !senderPlayer.getUniqueID().equals(playerMP.getUniqueID())) {
-                        sender.sendMessage(new TextComponentString(TextFormatting.GOLD + "Trying to sync data from " + playerMP.getName() + " please don't hurt yourself in the process!"));
+                        sender.sendMessage(new TextComponentTranslation("togetherforever.command.forcesync.syncing", playerMP.getName())
+                                .setStyle(new Style().setColor(TextFormatting.GOLD)));
                         for (ISyncAction<?, ? extends IOfflineSyncRecovery> action : TogetherRegistries.getSyncActions()) {
                             action.syncJoinPlayer(DefaultPlayerInformation.createInformation(senderPlayer), playerInformation);
                         }
@@ -70,6 +71,6 @@ public class ForceSyncCommand extends SubCommandAction {
 
     @Override
     public String getInfo() {
-        return "Forces a sync from another player of the team";
+        return "togetherforever.command.forcesync.info";
     }
 }

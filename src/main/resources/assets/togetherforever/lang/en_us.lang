@@ -1,0 +1,11 @@
+togetherforever.sync.delayed=Syncing team data in %s seconds!
+togetherforever.sync.now=Trying to sync team data now!
+togetherforever.sync.advancement.started=Advancement sync started.
+togetherforever.sync.advancement.finished=Advancement sync finished.
+
+togetherforever.command.usage=Usage: /tofe <%s>
+togetherforever.command.usage.subcommand=Usage: %s - %s
+togetherforever.command.usage.help=Use '/tofe help' for more information!
+togetherforever.command.help.header=Together Forever Commands:
+togetherforever.command.forcesync.info=Forces a sync from another player of the team
+togetherforever.command.forcesync.syncing=Trying to sync data from %s, please don't hurt yourself in the process!
